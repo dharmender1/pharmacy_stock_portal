@@ -1,0 +1,1 @@
+Simple single-pharmacy Excel upload edition. No Composer. Dashboard upload form is immediately available at /admin. Public homepage opens the latest published pharmacy stock page.
