@@ -2,7 +2,8 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 $slug=trim((string)($_GET['slug']??''));$page=$slug!==''?page_by_slug($slug):null;
 if(!$page){http_response_code(404);$title='Pharmacy not found';require __DIR__.'/includes/header.php';echo '<div class="empty-state"><h1>Pharmacy page not found</h1><p>This pharmacy page is unavailable.</p></div>';require __DIR__.'/includes/footer.php';exit;}
-$pid=(int)$page['id'];$q=trim((string)($_GET['q']??''));$company=trim((string)($_GET['company']??''));$salt=trim((string)($_GET['salt']??''));$stock=(string)($_GET['stock']??'');$expiry=(string)($_GET['expiry']??'');
+$pid=(int)$page['id'];
+$pharmacyDetailsStmt=db()->prepare('SELECT * FROM pharmacy_details WHERE pharmacy_page_id=?');$pharmacyDetailsStmt->execute([$pid]);$pharmacyDetails=$pharmacyDetailsStmt->fetch()?:[];$q=trim((string)($_GET['q']??''));$company=trim((string)($_GET['company']??''));$salt=trim((string)($_GET['salt']??''));$stock=(string)($_GET['stock']??'');$expiry=(string)($_GET['expiry']??'');
 $allowedSort=['medicine_name','company_name','mrp','sale_rate','quantity','expiry_date'];$sort=in_array($_GET['sort']??'',$allowedSort,true)?$_GET['sort']:'medicine_name';$dir=strtoupper((string)($_GET['dir']??'ASC'))==='DESC'?'DESC':'ASC';$limit=(int)($_GET['limit']??25);if(!in_array($limit,[10,25,50,100],true))$limit=25;$p=max(1,(int)($_GET['p']??1));
 if(($_GET['action']??'')==='suggest'){header('Content-Type: application/json; charset=utf-8');$term=trim((string)($_GET['term']??''));if((function_exists('mb_strlen')?mb_strlen($term):strlen($term))<2){echo '[]';exit;}$s=db()->prepare('SELECT medicine_name,salt_name,company_name FROM medicines WHERE pharmacy_page_id=? AND (medicine_name LIKE ? OR salt_name LIKE ? OR company_name LIKE ?) GROUP BY medicine_name,salt_name,company_name ORDER BY medicine_name LIMIT 7');$like='%'.$term.'%';$s->execute([$pid,$like,$like,$like]);echo json_encode($s->fetchAll(),JSON_UNESCAPED_UNICODE);exit;}
 $cs=db()->prepare("SELECT DISTINCT company_name FROM medicines WHERE pharmacy_page_id=? AND company_name IS NOT NULL AND company_name<>'' ORDER BY company_name");$cs->execute([$pid]);$companies=$cs->fetchAll(PDO::FETCH_COLUMN);
@@ -15,6 +16,28 @@ function catalogue_url(array $change=[]):string{$a=array_merge($_GET,$change);un
 ?>
 <div class="pharmacy-site">
  <header class="pharmacy-topbar"><div class="pharmacy-brand"><div class="brand-mark">✚</div><div><span class="brand-eyebrow">YOUR LOCAL HEALTHCARE PARTNER</span><h1><?=e($page['pharmacy_name'])?></h1><div class="brand-address"><?=e($page['address']?:'Address not available')?></div></div></div><div class="pharmacy-contact"><span class="open-indicator"><i></i> Pharmacy stock catalogue</span><?php if($page['phone']):?><a class="call-button" href="tel:<?=e(preg_replace('/[^0-9+]/','',$page['phone']))?>">☎ &nbsp;<?=e($page['phone'])?></a><?php endif;?></div></header>
+ <div class="pharmacy-page-layout">
+  <aside class="pharmacy-sidebar">
+ <section class="pharmacy-details-card" aria-labelledby="pharmacyDetailsTitle">
+  <div class="pharmacy-details-heading"><div><span class="section-kicker">STORE INFORMATION</span><h2 id="pharmacyDetailsTitle">Pharmacy Details</h2><p>Contact and registration information for this pharmacy.</p></div><span class="details-symbol" aria-hidden="true">✚</span></div>
+  <div class="pharmacy-details-grid">
+   <div class="pharmacy-detail-item"><span>Pharmacy Name</span><strong><?=e($page['pharmacy_name'])?></strong></div>
+   <?php if(!empty($page['address'])): ?><div class="pharmacy-detail-item"><span>Premises Address</span><strong><?=nl2br(e($page['address']))?></strong></div><?php endif;?>
+   <?php if(!empty($page['phone'])): ?><div class="pharmacy-detail-item"><span>Contact Number</span><strong><a href="tel:<?=e(preg_replace('/[^0-9+]/','',$page['phone']))?>"><?=e($page['phone'])?></a></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['licence_holder'])): ?><div class="pharmacy-detail-item"><span>Licence Holder</span><strong><?=e($pharmacyDetails['licence_holder'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['drug_license_20'])): ?><div class="pharmacy-detail-item"><span>Drug Licence – Form 20</span><strong><?=e($pharmacyDetails['drug_license_20'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['drug_license_21'])): ?><div class="pharmacy-detail-item"><span>Drug Licence – Form 21</span><strong><?=e($pharmacyDetails['drug_license_21'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['gstin'])): ?><div class="pharmacy-detail-item"><span>GSTIN</span><strong><?=e($pharmacyDetails['gstin'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['pharmacist_name'])): ?><div class="pharmacy-detail-item"><span>Appointed Pharmacist</span><strong><?=e($pharmacyDetails['pharmacist_name'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['pharmacist_registration_no'])): ?><div class="pharmacy-detail-item"><span>Pharmacist Registration No.</span><strong><?=e($pharmacyDetails['pharmacist_registration_no'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['email'])): ?><div class="pharmacy-detail-item"><span>Email Address</span><strong><a href="mailto:<?=e($pharmacyDetails['email'])?>"><?=e($pharmacyDetails['email'])?></a></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['opening_hours'])||!empty($pharmacyDetails['closing_hours'])): ?><div class="pharmacy-detail-item"><span>Business Hours</span><strong><?=e(trim(($pharmacyDetails['opening_hours']??'').' – '.($pharmacyDetails['closing_hours']??''),' –'))?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['weekly_off'])): ?><div class="pharmacy-detail-item"><span>Weekly Off</span><strong><?=e($pharmacyDetails['weekly_off'])?></strong></div><?php endif;?>
+   <?php if(!empty($pharmacyDetails['additional_info'])): ?><div class="pharmacy-detail-item detail-wide"><span>Additional Information</span><strong><?=nl2br(e($pharmacyDetails['additional_info']))?></strong></div><?php endif;?>
+  </div>
+ </section>
+  </aside>
+  <main class="pharmacy-catalogue-content">
  <section class="catalogue-intro"><div><span class="intro-kicker">MEDICINE DIRECTORY</span><h2>Find the medicines you need.</h2><p>Search listed medicines, check prices and view stock information from <?=e($page['pharmacy_name'])?>.</p></div><div class="updated-note"><span class="updated-icon">↻</span><span><small>LAST STOCK UPDATE</small><strong><?=e($page['last_uploaded_at']?date('d M Y, h:i A',strtotime($page['last_uploaded_at'])):'Not uploaded yet')?></strong></span></div></section>
  <section class="catalogue-stats"><div class="stat-tile"><span class="stat-icon teal">▦</span><div><small>TOTAL MEDICINES</small><strong><?=number_format((int)$stats['total'])?></strong></div></div><div class="stat-tile"><span class="stat-icon green">✓</span><div><small>AVAILABLE IN STOCK</small><strong><?=number_format((int)$stats['available'])?></strong></div></div><div class="stat-tile"><span class="stat-icon amber">!</span><div><small>OUT OF STOCK</small><strong><?=number_format((int)$stats['unavailable'])?></strong></div></div></section>
  <section class="catalogue-panel"><div class="panel-heading"><div><span class="section-kicker">PHARMACY CATALOGUE</span><h3>Medicine price list</h3><p>Browse medicines and compare listed prices.</p></div><span class="result-count"><?=number_format($total)?> matching items</span></div>
@@ -30,5 +53,5 @@ function catalogue_url(array $change=[]):string{$a=array_merge($_GET,$change);un
  <?php if(!$items):?><tr><td colspan="8"><div class="no-results"><strong>No medicines found</strong><p>Try another search or clear some filters.</p><a href="<?=e(url('pharmacy.php?slug='.rawurlencode($slug)))?>">Clear all filters</a></div></td></tr><?php endif;?></tbody></table></div>
  <?php if($pages>1):?><div class="pagination-bar"><span>Page <?=$p?> of <?=$pages?></span><nav class="catalogue-pagination"><?php if($p>1):?><a href="<?=e(catalogue_url(['p'=>$p-1]))?>">← Previous</a><?php endif;?><?php for($i=max(1,$p-2);$i<=min($pages,$p+2);$i++):?><a class="<?=$i===$p?'current':''?>" href="<?=e(catalogue_url(['p'=>$i]))?>"><?=$i?></a><?php endfor;?><?php if($p<$pages):?><a href="<?=e(catalogue_url(['p'=>$p+1]))?>">Next →</a><?php endif;?></nav></div><?php endif;?></section>
  <div class="catalogue-disclaimer"><span>ⓘ</span><p>Prices and stock information are based on the latest inventory shared by the pharmacy and may change. Please call to confirm current availability before visiting. This catalogue is for information only.</p></div>
-</div><script>window.PHARMACY_SUGGEST_URL=<?=json_encode(url('pharmacy.php?slug='.rawurlencode($slug).'&action=suggest'),JSON_UNESCAPED_SLASHES)?>;</script>
+</main></div><script>window.PHARMACY_SUGGEST_URL=<?=json_encode(url('pharmacy.php?slug='.rawurlencode($slug).'&action=suggest'),JSON_UNESCAPED_SLASHES)?>;</script>
 <?php require __DIR__.'/includes/footer.php';?>
